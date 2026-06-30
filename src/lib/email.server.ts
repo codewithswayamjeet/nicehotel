@@ -1,4 +1,4 @@
-import { WorkerMailer, type EmailOptions } from "worker-mailer";
+import nodemailer from "nodemailer";
 
 const FROM_NAME = process.env.HOTEL_NAME || "Nice Hotel & Restaurant";
 
@@ -15,7 +15,11 @@ export function adminEmail() {
   return process.env.ADMIN_EMAIL || process.env.GMAIL_USER || process.env.SMTP_USER || "";
 }
 
-export type Message = Pick<EmailOptions, "to" | "subject" | "html" | "reply"> & {
+export type Message = {
+  to: string;
+  subject: string;
+  html: string;
+  reply?: string;
   /** Email category for logging (e.g. booking_confirmation, contact_form). */
   type?: string;
   /** Re-render payload stored on the log row so a failed email can be resent. */
@@ -62,24 +66,23 @@ async function updateLog(id: string | null, patch: Record<string, unknown>) {
 }
 
 async function sendOne(creds: { username: string; password: string }, m: Message) {
-  const mailer = await WorkerMailer.connect({
+  const transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST || "smtp.gmail.com",
     port: Number(process.env.SMTP_PORT) || 465,
     secure: true,
-    credentials: creds,
-    authType: "login",
+    auth: {
+      user: creds.username,
+      pass: creds.password,
+    },
   });
-  try {
-    await mailer.send({
-      from: { name: FROM_NAME, email: process.env.FROM_EMAIL || creds.username },
-      to: m.to,
-      subject: m.subject,
-      html: m.html,
-      reply: m.reply,
-    });
-  } finally {
-    await mailer.close().catch(() => {});
-  }
+
+  await transporter.sendMail({
+    from: { name: FROM_NAME, address: process.env.FROM_EMAIL || creds.username },
+    to: m.to,
+    subject: m.subject,
+    html: m.html,
+    replyTo: m.reply,
+  });
 }
 
 /**
